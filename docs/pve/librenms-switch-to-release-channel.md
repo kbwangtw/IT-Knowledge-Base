@@ -4,19 +4,19 @@ title: "LibreNMS 從 dev 版改回穩定版（release 通道）"
 date: 2026-11-06
 categories: [PVE, LibreNMS, Monitoring]
 permalink: /docs/pve/librenms-switch-to-release-channel/
-last_modified_at: 2026-11-06
+last_modified_at: 2026-12-08
 ---
 
 # LibreNMS 從 dev 版改回穩定版（release 通道）
 
-> **一句話**：LibreNMS 預設每天追 master 最新程式碼，所以版本號帶 `-dev`；想改成只追正式版，要把「更新通道」切到 release。但我們的 dev 版（26.11.0-dev）比最新正式版（26.10.2）還新，直接降版有資料庫不相容的風險，所以先切通道、暫停自動更新，等 26.11.0 發佈後再更新。
+> **一句話**：LibreNMS 預設每天追 master 最新程式碼，所以版本號帶 `-dev`；想改成只追正式版，要把「更新通道」切到 release。但我們的 dev 版（26.11.0-dev）比最新正式版（26.10.2）還新，直接降版有資料庫不相容的風險，所以先切通道、暫停自動更新，等 26.11.0 發佈後再更新。後來 26.11.0 已發佈，更新後版本號不再帶 `-dev`（第 7 節）。
 
 | 項目 | 內容 |
 | --- | --- |
 | 適合誰看 | 發現 LibreNMS 版本號帶 `-dev`、想改用穩定版的人 |
 | 環境 | LibreNMS 跑在 PVE 的 LXC（CT 102，Debian）；安裝路徑 `/opt/librenms`；版本 26.11.0-dev（資料庫 migration 到 `2026_09_22_000001_add_expiration_index_to_cache_table`） |
 | 日期 | 2026-11-06 |
-| 結論 | ✅ 確認目前通道是 master（daily） ✅ 最新正式版是 26.10.2，比現在的 dev 舊，不降版 ✅ 已建 LXC snapshot、切到 release 通道並暫停自動更新 ⏳ 等 26.11.0 發佈後解除暫停、更新並驗收（第 7 節） |
+| 結論 | ✅ 確認目前通道是 master（daily） ✅ 最新正式版是 26.10.2，比現在的 dev 舊，不降版 ✅ 已建 LXC snapshot、切到 release 通道並暫停自動更新 ✅ 26.11.0 發佈後已更新，網頁版本顯示 `26.11.0`（無 `-dev`），資料庫 migration 431 → 435（第 7 節） ⏳ 以下未確認：更新當天的操作細節、`validate.php` 結果、`update` 是否已改回 `true`（第 8 節待辦） |
 
 ## 1. 先認識幾個名詞
 
@@ -42,7 +42,7 @@ release（monthly）：只追正式版 tag
         │
         │  等 26.11.0 發佈 → 解除暫停 → daily.sh → validate.php
         ▼
-穩定版 26.11.0（版本號沒有 -dev）
+穩定版 26.11.0（版本號沒有 -dev）   ← 目前（網頁截圖確認）
 ```
 
 ## 3. 為什麼不直接降到 26.10.2？
@@ -161,38 +161,44 @@ false
 | `git tag` 最上面是 `20160828`、`201609` 這種舊 tag | 版本排序把「20160828」當成比「26」大的數字。加上 `--list '2[0-9].*'` 濾掉（5-2） |
 | 想知道是不是 dev 版 | 網頁首頁「版本」欄位帶 `-dev` 就是；或在 `/opt/librenms` 下執行 `./validate.php` |
 
-## 7. 待辦
+## 7. 驗收紀錄：更新到 26.11.0
 
-- [ ] 每隔幾天檢查 26.11.0 是否發佈：
+2026-12-08 從網頁首頁（概觀）確認版本，與切換前（2026-11-06）比較：
 
-  ```bash
-  cd /opt/librenms
-  git fetch --tags
-  git tag --list '2[0-9].*' --sort=-v:refname | head -3
-  ```
+| 項目 | 切換前（2026-11-06） | 現在 |
+| --- | --- | --- |
+| 版本 | `26.11.0-dev.152+4d104f56bd - Fri Nov 06 2026 02:12:39 GMT+0800` | `26.11.0 - Mon Nov 16 2026 17:09:03 GMT+0800` |
+| 資料庫綱要 | `2026_09_22_000001_add_expiration_index_to_cache_table (431)` | `2026_11_09_091308_migrate_callback_enabled_to_reporting_usage (435)` |
+| PHP | 8.4.27 | 8.4.28 |
+| Laravel | 13.33.0 | 13.42.0 |
+| 其他 | Web 伺服器 nginx/1.26.3、MariaDB 11.8.6、RRDtool 1.7.2、Net-SNMP 5.9.4.pre2 | 相同 |
+| 裝置數 | 20 | 21 |
 
-- [ ] 出現 `26.11.0` 後，先在 PVE 節點建新 snapshot：
+- 版本號沒有 `-dev`，建置時間是 11/16，表示已經是正式版 26.11.0。
+- 資料庫 migration 從 431 往前到 435，沒有出現降版。
+- 「使用統計」（匿名報告）維持 OFF。
+- PHP、Laravel 版本變動是升級時一併更新的套件（**推測**；切換後這段期間系統套件是否另有更新未確認）。
 
-  ```bash
-  pct snapshot 102 before-2611
-  ```
+更新當天實際執行的指令沒有留下紀錄。原本規劃的流程是：
 
-- [ ] 在 `librenms` 使用者下解除暫停、更新並驗收：
+```bash
+pct snapshot 102 before-2611        # 在 PVE 節點
+lnms config:set update true         # 在 librenms 使用者下
+./daily.sh
+./validate.php
+```
 
-  ```bash
-  cd /opt/librenms
-  lnms config:set update true
-  ./daily.sh
-  ./validate.php
-  ```
+以上是**計畫中的流程，不是實際紀錄**，實際做法以你當時的操作為準。
 
-  `validate.php` 全部 OK、網頁版本號沒有 `-dev`，就算完成。若出現資料庫錯誤，用 snapshot 還原。
-- [ ] 確認更新成功、觀察數日沒問題後，刪除不需要的 snapshot：`pct delsnapshot 102 before-switch`
-- [ ] 完成後把本文的結論改成 ✅，並移除這份待辦（已結案的文章可省略待辦）
+## 8. 待辦與注意事項
 
-## 8. 風險與注意事項
+- [ ] 確認自動更新已改回：`lnms config:get update` 應為 `true`，`lnms config:get update_channel` 應為 `release`；若仍是 `false`，之後收不到新正式版與安全性修補
+- [ ] 在 `/opt/librenms` 以 `librenms` 使用者執行 `./validate.php`，確認全部 OK
+- [ ] 確認沒問題後，刪除不需要的 snapshot：`pct delsnapshot 102 before-switch`（另有 `before-2611` 的話一併處理）
 
-- **26.11.0 發佈時，我們的 dev commit 可能比它還新**：切過去等於輕微降版。通常差異很小，`validate.php` 會告訴你資料庫有沒有問題（**推測**，未實測）。
+### 風險與注意事項
+
+- **26.11.0 發佈時，我們的 dev commit 可能比它還新**：切過去等於輕微降版。實際更新後 migration 是往前（431 → 435），沒有遇到這個問題。
 - **暫停自動更新期間收不到安全性修補**：空窗期不要太長，也不要把 LibreNMS 直接暴露到網際網路。
 - **不想等的替代做法**（未實測）：另開一個容器，全新安裝 26.10.2，再重新匯入設備；舊容器先保留。
 - 首頁「是否同意傳送匿名報告給 LibreNMS」目前是 OFF，維持 OFF 即可。
