@@ -16,7 +16,7 @@ last_modified_at: 2026-12-08
 | 適合誰看 | 發現 LibreNMS 版本號帶 `-dev`、想改用穩定版的人 |
 | 環境 | LibreNMS 跑在 PVE 的 LXC（CT 102，Debian）；安裝路徑 `/opt/librenms`；版本 26.11.0-dev（資料庫 migration 到 `2026_09_22_000001_add_expiration_index_to_cache_table`） |
 | 日期 | 2026-11-06 |
-| 結論 | ✅ 確認目前通道是 master（daily） ✅ 最新正式版是 26.10.2，比現在的 dev 舊，不降版 ✅ 已建 LXC snapshot、切到 release 通道並暫停自動更新 ✅ 26.11.0 發佈後已更新，網頁版本顯示 `26.11.0`（無 `-dev`），資料庫 migration 431 → 435（第 7 節） ⏳ 以下未確認：更新當天的操作細節、`validate.php` 結果、`update` 是否已改回 `true`（第 8 節待辦） |
+| 結論 | ✅ 確認目前通道是 master（daily） ✅ 最新正式版是 26.10.2，比現在的 dev 舊，不降版 ✅ 已建 LXC snapshot、切到 release 通道並暫停自動更新 ✅ 26.11.0 發佈後已更新，網頁版本顯示 `26.11.0`（無 `-dev`），資料庫 migration 431 → 435（第 7 節） ✅ 網頁「驗證」頁 15 項 Ok、2 項已略過、1 項 Warning（`base_url`，不影響更新；第 7-1 節） ⏳ 以下未確認：更新當天的操作細節、`update` 是否已改回 `true`（第 8 節待辦） |
 
 ## 1. 先認識幾個名詞
 
@@ -190,10 +190,25 @@ lnms config:set update true         # 在 librenms 使用者下
 
 以上是**計畫中的流程，不是實際紀錄**，實際做法以你當時的操作為準。
 
+### 7-1 驗證頁結果（健康情況 → 驗證）
+
+在網頁的驗證頁（等同命令列 `./validate.php`）確認：
+
+| 項目 | 結果 |
+| --- | --- |
+| 設定、資料庫、相依套件、磁碟、PHP、輪詢器、程式、Python、RRD、排程器、SmokePing、SNMP、系統、**更新**、使用者 | Ok |
+| 分散式輪詢器、郵件 | 已略過（本環境沒有啟用這兩項） |
+| Web 伺服器 | Warning：`base_url could be more specific` |
+
+- 「更新」一項是 Ok，但這不等於 `update` 設定已改回 `true`，仍要用第 8 節的指令確認。
+- `base_url` 警告只影響系統產生連結時用的網址（例如通知信裡的連結），不影響更新與監控。修正指令是 `lnms config:set base_url http://<LibreNMS IP>`（在 `librenms` 使用者下執行）；要不要改由你決定，本文不強制。
+- 驗證頁面截圖含內部 IP，本文以 `<LibreNMS IP>` 代稱。
+
 ## 8. 待辦與注意事項
 
 - [ ] 確認自動更新已改回：`lnms config:get update` 應為 `true`，`lnms config:get update_channel` 應為 `release`；若仍是 `false`，之後收不到新正式版與安全性修補
-- [ ] 在 `/opt/librenms` 以 `librenms` 使用者執行 `./validate.php`，確認全部 OK
+- [x] 驗證頁全部 Ok（僅 `base_url` Warning，見 7-1）
+- [ ] （選用）設定 `base_url` 讓警告消失：`lnms config:set base_url http://<LibreNMS IP>`
 - [ ] 確認沒問題後，刪除不需要的 snapshot：`pct delsnapshot 102 before-switch`（另有 `before-2611` 的話一併處理）
 
 ### 風險與注意事項
