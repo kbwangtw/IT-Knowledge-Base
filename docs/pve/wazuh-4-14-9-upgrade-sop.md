@@ -695,6 +695,7 @@ dcdiag /q
 
 ## 延伸閱讀
 
+- [Wazuh 4.14.9 升級到 4.14.11 SOP](../wazuh-4-14-11-upgrade-sop/)（下一次升級的紀錄）
 - [Wazuh 4.14 Release notes](https://documentation.wazuh.com/4.14/release-notes/index.html)
 - [Wazuh 官方升級指南](https://documentation.wazuh.com/current/upgrade-guide/index.html)
 - [在 PVE Cluster 用 LXC 架設 Wazuh（一）：安裝與接上 Agent](../wazuh-lxc-ubuntu2204-sop/)
