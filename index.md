@@ -69,6 +69,7 @@ last_modified_at: 2026-11-27
 | [PVE 重開後 Ceph 又故障：修正 BlueStore 裡的 OSD 金鑰](docs/pve/ceph-bluestore-osd-key-recovery-2026-09-22/) | 修好後一重開又壞；要輪換 OSD 金鑰 |
 | [Ceph 換金鑰：為什麼 HEALTH_OK 還不夠？](docs/pve/ceph-20-2-4-cephx-aes256k-migration/) | 換 Ceph 金鑰時，有哪些地方容易漏掉 |
 | [PVE 掛載 NAS 的 NFS：access denied 與 mkdir File exists 兩個錯誤怎麼排除？](docs/pve/pve-nfs-mount-nas-troubleshooting/) | 在 PVE 新增 NFS 儲存失敗；從 2.5G 線路改走 NAS 的 10G 線路要重新掛載；移除儲存後同名重新新增失敗 |
+| [PBS31 的備份與資料流是不是走資料網？用 findmnt、ss 實測確認](docs/pve/pbs31-data-network-verification/) | 想確認備份流量走管理網還是資料網；PBS 網頁 Connection Information 顯示管理網位址；`ss` 的 `sport`／`dport` 方向搞混 |
 | [Ceph 出現 BlueStore 慢操作告警：硬碟壞了嗎？](docs/pve/ceph-bluestore-slow-op-backup-schedule/) | 看到慢操作警告；要排 PVE／PBS 備份時間（含 10/31 復發 osd.1、11/02 碟溫與寫入量的紀錄） |
 
 ### 4-2 更新主機與日常管理
