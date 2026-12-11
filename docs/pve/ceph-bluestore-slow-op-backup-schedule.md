@@ -4,7 +4,7 @@ title: "Ceph 出現 BlueStore 慢操作告警：硬碟壞了嗎？備份排程�
 permalink: /docs/pve/ceph-bluestore-slow-op-backup-schedule/
 date: 2026-10-14
 categories: [PVE, Ceph, PBS, Backup, Troubleshooting]
-last_modified_at: 2026-11-03
+last_modified_at: 2026-12-11
 ---
 
 # Ceph 出現 BlueStore 慢操作告警：硬碟壞了嗎？備份排程怎麼排？
@@ -680,7 +680,7 @@ smartctl -a /dev/nvme0n1 | grep -iE 'Model Number|Data Units Written|Power On Ho
 | 告警還在，但現在不慢 | 門檻 1、時間窗 24 小時：過去 24 小時內有過任何一次慢操作就會顯示；用 `ceph health detail` 確認是哪一顆，等最後一次慢操作之後滿 24 小時，期間不要重啟 OSD（第 11-6 節） |
 | Lab Ops 在 `grep -c` 輸出 0 時停下來 | 沒有符合行時回傳碼是 1，輸出的 0 就是結果，告訴它繼續 |
 | 重開機後 `smartctl` 讀到的 Percentage Used 或通電時數，和先前對不上 | 很可能讀到另一顆 NVMe（系統碟）。先用 `ceph osd metadata <OSD 編號>` 查裝置，再用輸出的 `Model Number` 核對（node10 BIWIN、node11 Lexar、node12 Kingston）；11/02 發生過一次（第 11-7 節） |
-| 整叢集重開機後，OSD 碟的裝置名稱變了 | NVMe 編號依開機偵測順序，會對調（11/02：node11 變 `nvme1n1`、node12 變 `nvme0n1`）；不要記名稱，每次先查 |
+| 整叢集重開機後，OSD 碟的裝置名稱變了 | NVMe 編號依開機偵測順序，會對調（11/02：node11 變 `nvme1n1`、node12 變 `nvme0n1`；12/11 三台都是 `nvme0n1`）；不要記名稱，每次先查 |
 | node11 的備份每晚 `WARNINGS: 2`（10/30、10/31、11/01） | 兩條警告都屬於 VM 108（WinClient），**VM 關機時**備份才會出現：`no efidisk configured`（備份用暫時的 efivars 磁碟，不含 UEFI 設定）、`iothread is only valid with virtio disk or virtio-scsi-single controller, ignoring`（控制器類型使 iothread 設定被忽略）；同一區段還有 PCI reset 失敗訊息（直通裝置不支援 reset，備份仍會繼續）。**不是備份故障**，已決定接受、不改設定（2026-11-02 結案）；VM 開機時用 snapshot 模式備份沒有這些警告（11/02 晚上 `OK`，第 11-7 節⑥）。還原 108 時可能要重新指定開機項目 |
 | 貼指令出現 `syntax error near unexpected token` | 指令裡的 `<…>` 是要自己換成實際名稱的占位符，連角括號一起貼，shell 會把 `<` 當成輸入重新導向；把整個 `<…>` 換成查到的名稱再貼 |
 

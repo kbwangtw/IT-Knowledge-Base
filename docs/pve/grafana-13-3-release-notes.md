@@ -4,7 +4,7 @@ title: "Grafana 13.3 新版整理：這次更新了什麼、要不要升級"
 date: 2026-11-02
 categories: [Grafana, Release]
 permalink: /docs/pve/grafana-13-3-release-notes/
-last_modified_at: 2026-11-02
+last_modified_at: 2026-12-11
 ---
 
 # Grafana 13.3 新版整理：這次更新了什麼、要不要升級
@@ -118,7 +118,7 @@ Assistant 改完儀表板後，可用 **Undo turn** 還原；一次請求改了�
 
 ## 待辦
 
-- [ ] 確認本環境目前的 Grafana 版本與升級路徑
+- [x] 確認本環境目前的 Grafana 版本與升級路徑：2026-12-11 本環境從 13.2.3 直接升級到 13.4.0（跳過 13.3），資料庫遷移成功；發現 13 版啟動時會自動下載外掛並回報使用統計，已在 `grafana.ini` 關閉（見[批次更新文章](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/lxc-batch-apt-update-script/)第 6 節）
 - [ ] 在測試環境升級到 13.3，實測三個功能開關
 - [ ] 評估跨儀表板變數能否整合三張戰情中心儀表板
 - [ ] 確認 Grafana Assistant 的資料流向後，再決定是否啟用

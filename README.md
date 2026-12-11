@@ -51,6 +51,8 @@
 - [Ceph 換金鑰：為什麼 HEALTH_OK 還不夠？](docs/pve/ceph-20-2-4-cephx-aes256k-migration.md)
 - [PVE 掛載 NAS 的 NFS：access denied 與 mkdir File exists 兩個錯誤怎麼排除？](docs/pve/pve-nfs-mount-nas-troubleshooting.md)：DSM 規則要填儲存網的 IP；移除儲存不會卸載舊掛載，三台都要 `umount` 加 `rmdir`
 - [PBS31 的備份與資料流是不是走資料網？用 findmnt、ss 實測確認](docs/pve/pbs31-data-network-verification.md)：網頁位址不代表資料流；看 `findmnt`、`storage.cfg`、`ss`（PBS31 當伺服器要用 `sport`）
+- [批次更新 PVE 上的 LXC：dry-run、分批、更新後驗證（含 Grafana 13.4 升級）](docs/pve/lxc-batch-apt-update-script.md)：每台節點 dry-run 再分批 `--apply`；Grafana 啟動會自動下載外掛與回報統計，已關閉
+- [降低 Ceph SSD 寫入：關掉展示 VM、LibreNMS 啟用 rrdcached，並建立 SMART 新基準](docs/pve/librenms-rrdcached-ssd-wear.md)：CT102 每日寫入 15～16 GB → 4.8 GB；三顆 OSD SMART 新基準（Lexar 22%）
 - [Ceph 出現 BlueStore 慢操作告警：硬碟壞了嗎？備份排程怎麼排？](docs/pve/ceph-bluestore-slow-op-backup-schedule.md)：硬碟正常、備份錯開、slow ops 歷史、10/31 復發（osd.1）與三顆 OSD 碟的 SMART、碟溫、型號規格、寫入量比較
 - [PVE HA 放置策略：PVE HA rules 和 ProxCenter 怎麼分工？](docs/pve/pve-ha-placement-policy.md)
 - [PVE 單節點故障演練：拔掉一台的電源，量 Ceph、HA 與告警鏈](docs/pve/pve-single-node-failure-drill.md)：演練計畫與量測腳本（尚未演練）
