@@ -76,6 +76,8 @@ last_modified_at: 2026-11-27
 
 | 文章 | 適合什麼時候看 |
 | --- | --- |
+| [批次更新 PVE 上的 LXC：dry-run、分批、更新後驗證（含 Grafana 13.4 升級）](docs/pve/lxc-batch-apt-update-script/) | 要一次更新多個 LXC；升級 Grafana 小版本；Docker 的 CT 更新前後要檢查什麼 |
+| [降低 Ceph SSD 寫入：關掉展示 VM、LibreNMS 啟用 rrdcached，並建立 SMART 新基準](docs/pve/librenms-rrdcached-ssd-wear/) | NVMe 磨損太快、想知道寫入從哪來；LibreNMS 寫入太多；要讀 SMART 建立基準 |
 | [從 VMware ESXi 滾動式轉換到 PVE：新機先上、舊機回收（規劃 SOP）](docs/pve/esxi-to-pve-rolling-migration-sop/) | 要把 ESXi 換成 PVE，但硬體不夠多；Unity 走 FC 的 shared LVM、搬 VM、舊機回收成節點（規劃，未實測） |
 | [把 ESXi 上的 Windows＋SQL Server 虛擬機搬到獨立 PVE（一）：NFS 中轉、掛上磁碟與開機驗證](docs/pve/esxi-vm-to-pve-nfs-relay-sop/) | 要把一台 ESXi 上的 Windows＋資料庫 VM 搬到獨立 PVE；700 GB 實測，複製 1 小時 49 分；C 碟轉 qcow2、D 碟空間不夠直接掛 VMDK；兩顆磁碟都掛好才開機、資料庫驗證、IP／DNS 切換與舊機防護 |
 | [把 ESXi 上的 Windows＋SQL Server 虛擬機搬到獨立 PVE（二）：踩雷與效能診斷](docs/pve/esxi-vm-to-pve-troubleshooting/) | 搬 VM 時速度只有 10 MiB/s（網卡協商成 100 Mbps）、寫入 local-lvm 慢到停擺（RAID 5 沒有寫入快取）、PVE 把 VMDK 資料檔當磁碟、VirtIO SCSI 開機失敗、VMware Tools 移除失敗 |
