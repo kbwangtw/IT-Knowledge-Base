@@ -4,7 +4,7 @@ title: "PBS 更新後，怎麼確認備份還能用？"
 date: 2026-09-11
 categories: [PVE, PBS, ProxCenter, DR]
 permalink: /docs/pve/ProxCenter-PBS-Update-and-DR-Validation-SOP/
-last_modified_at: 2026-10-30
+last_modified_at: 2026-12-08
 ---
 
 # PBS 更新後，怎麼確認備份還能用？
@@ -15,8 +15,8 @@ last_modified_at: 2026-10-30
 | --- | --- |
 | 適合誰看 | 第一次更新 PBS、不確定更新完要查什麼的人 |
 | 環境 | ProxCenter 1.4.9；PBS31（PBS 4.2.5 → 4.2.8）；PVE 三節點 |
-| 日期 | 2026-09-11 首次；2026-10-13 kernel 更新；2026-10-14 清理舊 kernel；2026-10-24 kernel -23 → -25；2026-10-29 kernel -25 → -26；2026-10-30 清理 -23 |
-| 結論 | ✅ 更新與重開後服務正常、PVE 讀得到 141 份備份；✅ CT110 還原成 CT210 可開機；✅ 四台 kernel 一致為 -23、舊 kernel 清理完成；✅ 10/24 再更新到 -25，並清掉 -22 和 PVE 的 6.17（第 11 節）；✅ 10/29 更新到 -26（第 12 節），10/30 清掉 -23，四台剩 -25、-26（12-2）；⏳ 業務功能與完整 RTO／RPO 未驗證 |
+| 日期 | 2026-09-11 首次；2026-10-13 kernel 更新；2026-10-14 清理舊 kernel；2026-10-24 kernel -23 → -25；2026-10-29 kernel -25 → -26；2026-10-30 清理 -23；2026-12-08 PVE 三台清理 -25～-30 |
+| 結論 | ✅ 更新與重開後服務正常、PVE 讀得到 141 份備份；✅ CT110 還原成 CT210 可開機；✅ 四台 kernel 一致為 -23、舊 kernel 清理完成；✅ 10/24 再更新到 -25，並清掉 -22 和 PVE 的 6.17（第 11 節）；✅ 10/29 更新到 -26（第 12 節），10/30 清掉 -23，四台剩 -25、-26（12-2）；✅ 12/08 PVE 三台都在 -32 後清掉 -25～-30，剩 -31、-32（12-3，PBS31 未處理）；⏳ 業務功能與完整 RTO／RPO 未驗證 |
 
 > 文中 IP 都是文件示範位址（管理網 192.0.2.0/24、內部網段 198.51.100.0/24）；照做前請換成自己的位址。
 
@@ -484,6 +484,53 @@ apt autoremove -y >/dev/null 2>&1; dpkg -l 'proxmox-kernel-*' | awk '/^ii/{print
 ```
 
 **看到的結果**：四台都只剩 `proxmox-kernel-7.0`、`proxmox-kernel-7.0.14-25-pve-signed`、`proxmox-kernel-7.0.14-26-pve-signed`（以及 `proxmox-kernel-helper`），開機選單只有 `vmlinuz-7.0.14-25-pve`、`vmlinuz-7.0.14-26-pve`，沒有 -23。不需要重開機，也沒有重啟服務。
+
+### 12-3 2026-12-08：PVE 三台清理 -25～-30
+
+**為什麼**：15:14 健康檢查時，node11 還在跑 `7.0.14-31-pve`、`/boot` 累積了 -25～-32 共 7 個 kernel。使用者重開 node11（約 15:20 開機）後三台都在 -32，照第 10-4 節的原則清理，保留 -31（上一版）和 -32（使用中）。**這次只做 PVE 三台，PBS31 沒有檢查也沒有清理。**
+
+**① 先模擬**（每台各自執行，唯讀）：
+
+```bash
+uname -r
+apt-get -s autoremove 2>/dev/null | grep -E '^Remv|to remove'
+proxmox-boot-tool kernel list
+```
+
+**看到的結果**：三台都是 `running: 7.0.14-32-pve`，`5 to remove`，`Remv` 只有 `proxmox-kernel-7.0.14-25`、`-26`、`-28`、`-29`、`-30-pve-signed`；`proxmox-boot-tool` 的 `Automatically selected kernels` 是 -31、-32，`Manually selected kernels: None`。`apt-mark showhold` 沒有輸出。
+
+**② 一次一台移除並驗收**（順序 node11 → node10 → node12，每台做完確認後才做下一台）：
+
+```bash
+if [ "$(uname -r)" = 7.0.14-32-pve ]; then DEBIAN_FRONTEND=noninteractive apt-get -y autoremove; else echo "ABORT: running $(uname -r)"; fi
+ls /boot | grep -E 'vmlinuz|initrd'
+proxmox-boot-tool kernel list
+grep -m1 -E '^\s*linux\s' /boot/grub/grub.cfg
+dpkg --audit && echo "dpkg audit clean"
+df -h /
+```
+
+| 片段 | 意思 |
+| --- | --- |
+| `if [ "$(uname -r)" = 7.0.14-32-pve ]; then …; else echo "ABORT…"; fi` | 正在跑 -32 才移除；不是就印出 ABORT、不移除（不用 `exit`，免得把 SSH 連線關掉） |
+| `DEBIAN_FRONTEND=noninteractive` | 不跳出互動式問題 |
+| `grep -m1 -E '^\s*linux\s' /boot/grub/grub.cfg` | 看預設開機項目用哪個 kernel、開機參數有沒有保留 |
+| `dpkg --audit` | 確認沒有安裝到一半的套件 |
+
+**看到的結果**：
+
+| 節點 | `/boot` 剩下 | 預設開機 | `/` 使用量 |
+| --- | --- | --- | --- |
+| node11 | -31、-32 | -32 | 27% → 22%（26G → 21G） |
+| node10 | -31、-32 | -32 | 23%（22G） |
+| node12 | -31、-32 | -32 | 21%（20G） |
+
+三台都沒有錯誤、`dpkg audit clean`；grub 的開機參數（含 `amd_iommu=on iommu=pt` 等顯示卡直通參數）都在。不需要重開機，也沒有重啟服務。輸出中的 `No /etc/kernel/proxmox-boot-uuids found, skipping ESP sync` 表示這三台用 grub 開機、ESP 不由 proxmox-boot-tool 管，是正常訊息。
+
+**其他觀察**：
+
+- `dpkg -l` 還有一大串 `rc` 狀態的舊 kernel（6.17.x、7.0.0～7.0.14-23）：套件已移除、只剩設定檔紀錄，不佔 `/boot`，這次沒處理。
+- node11 有一個可更新套件 `linux-libc-dev`（stable-security，6.12.118-1 → 6.12.121-1），這次沒更新；node10、node12 的模擬結果也各顯示 `1 not upgraded`（未逐一確認是哪個套件）。
 
 ## 13. 常見問題：出問題時在哪裡停下來
 

@@ -4,7 +4,7 @@ title: "PVE HA 放置策略：PVE HA rules 和 ProxCenter 怎麼分工？"
 date: 2026-10-02
 categories: [PVE, HA, ProxCenter]
 permalink: /docs/pve/pve-ha-placement-policy/
-last_modified_at: 2026-11-23
+last_modified_at: 2026-12-08
 ---
 
 # PVE HA 放置策略：PVE HA rules 和 ProxCenter 怎麼分工？
@@ -15,8 +15,8 @@ last_modified_at: 2026-11-23
 | --- | --- |
 | 適合誰看 | 同時用 PVE 和 ProxCenter，不確定規則該設在哪邊的人 |
 | 環境 | Proxmox VE 9.2.20 → 9.2.21，三節點（node10、node11、node12，皆為 Win element M600：Ryzen 9 8945HS、64 GB），Ceph 共用儲存 |
-| 日期 | 2026-10-02 首次整理；10/03、10/08 逐台更新驗證；10/13 定案；10/19 再次分散；10/29 DRS 以 Manual 模式重新開啟；11/01 整叢集重開後再分散；11/23 手動更新後再整理（第 13-2 節） |
-| 結論 | ✅ DNS、DC 互斥規則在 PVE 生效（兩次逐台更新全程分開）；✅ CRS 改為 Static Load；✅ ProxCenter DRS 停用、規則刪除，Operation mode 改為 Manual；✅ 10/19 HA 資源分散為 4／5／4；✅ 11/01 整叢集重開後分布跑掉，再分散回三套監控各在一台（第 13-1 節）；✅ 11/23 手動更新後整理回 5／4／5、三套監控各在一台（當天 RustDesk 還原為 ct:116 加入 HA 後變 5／5／5，共 15 個資源），並用 `pvesh get /cluster/ha/rules` 確認 PVE HA 只有 DNS、DC 兩條互斥規則（第 13-2 節）；⏳ 10/29 DRS 以 Manual 模式重新開啟、VM＋LXC 都評估，觀察中（第 12-5 節）；⏳ 單節點故障演練 |
+| 日期 | 2026-10-02 首次整理；10/03、10/08 逐台更新驗證；10/13 定案；10/19 再次分散；10/29 DRS 以 Manual 模式重新開啟；11/01 整叢集重開後再分散；11/23 手動更新後再整理（第 13-2 節）；12/08 node11 重開後逐一搬回（第 13-3 節） |
+| 結論 | ✅ DNS、DC 互斥規則在 PVE 生效（兩次逐台更新全程分開）；✅ CRS 改為 Static Load；✅ ProxCenter DRS 停用、規則刪除，Operation mode 改為 Manual；✅ 10/19 HA 資源分散為 4／5／4；✅ 11/01 整叢集重開後分布跑掉，再分散回三套監控各在一台（第 13-1 節）；✅ 11/23 手動更新後整理回 5／4／5、三套監控各在一台（當天 RustDesk 還原為 ct:116 加入 HA 後變 5／5／5，共 15 個資源），並用 `pvesh get /cluster/ha/rules` 確認 PVE HA 只有 DNS、DC 兩條互斥規則（第 13-2 節）；✅ 12/08 node11 重開後服務不會自動搬回，逐一搬回 6 個、恢復 4／6／5（第 13-3 節）；⏳ 10/29 DRS 以 Manual 模式重新開啟、VM＋LXC 都評估，觀察中（第 12-5 節）；⏳ 單節點故障演練 |
 
 ## 1. 先認識幾個名詞
 
@@ -798,6 +798,63 @@ mig 102 node12     # LibreNMS：node10 → node12
 - 搬完的功能檢查（Grafana `"database": "ok"`、LibreNMS 有新資料）結果**沒有收到**。
 - 同一天還清掉 CT 102、112 的舊快照，見 [ProxCenter 更新第 16-3 節](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/proxcenter-ceph-rolling-update/)。
 
+### 13-3 2026-12-08：node11 重開換 kernel 後，服務一個一個搬回
+
+**為什麼**：15:14 健康檢查發現 node11 還在跑 `7.0.14-31-pve`（`-32` 已安裝，node10、node12 已在跑 `-32`）。使用者重開 node11 後（約 15:20 開機），node11 上的 HA 服務都被搬到別台，**開機後沒有自動搬回**。
+
+```text
+重開前（15:14）4／6／5  ──重開 node11──▶  重開後（15:24）9／0／6  ──逐一 ha-manager migrate──▶  15:36 4／6／5
+```
+
+**① 重開前後的分布**（node10，唯讀：`ha-manager status`）：
+
+| 節點 | 重開前（15:14） | 重開後（15:24） |
+| --- | --- | --- |
+| node10 | AdGuard(100)、Graylog(105)、Grafana(114)、DC01(vm:106)（4） | 原本 4 個 + IPAM(103)、WireGuard(109)、ProxCenter(110)、Wazuh(112)、RustDesk(116)（**9**） |
+| node11 | IPAM(103)、WireGuard(109)、ProxCenter(110)、Wazuh(112)、RustDesk(116)、DC02(vm:107)（6） | **0**；`lrm node11 (idle, watchdog standby)` |
+| node12 | Pihole(101)、LibreNMS(102)、ai(113)、CA(vm:111)、nextcloud(vm:115)（5） | 原本 5 個 + DC02(vm:107)（6） |
+
+| 看到的 | 意思 |
+| --- | --- |
+| `ha: shutdown_policy=migrate`（`/etc/pve/datacenter.cfg`） | 節點關機前，HA 會把服務搬到別台；這次 node11 的服務就是這樣被搬走（**推測**，重開方式沒有在對話中記錄） |
+| `crs: ha=static,ha-rebalance-on-start=1` | 只影響「服務啟動時」放哪台；**不會**把正在跑的服務搬回剛開機的節點 |
+| `lrm node11 (idle, watchdog standby)` | 這台上面沒有 HA 服務時的正常狀態；搬進第一個服務後變成 `active, watchdog active` |
+| HA rules 只有 DNS、DC 兩條 `resource-affinity` | 沒有 node affinity，所以沒有「這個服務應該在 node11」的規則可以把它拉回去 |
+
+**② 搬移順序與做法**：一次搬一個，每個搬完先驗收再搬下一個。影響小的先搬，VPN 和管理平面放最後：
+
+```bash
+ha-manager migrate <vm|ct>:<編號> node11
+for i in $(seq 1 60); do
+  s=$(ha-manager status | grep "<vm|ct>:<編號>")
+  echo "$s" | grep -q "(node11, started)" && { echo "OK after $((i*3))s: $s"; break; }
+  sleep 3
+done
+```
+
+| 片段 | 意思 |
+| --- | --- |
+| `ha-manager migrate … node11` | 叫 HA 把服務搬到 node11；VM 會 live migration，LXC 會先關機、在 node11 開機（重啟式搬移） |
+| `grep -q "(node11, started)"` | 每 3 秒檢查一次，直到在 node11 `started` 才算搬完 |
+
+**③ 看到的結果**：
+
+| 順序 | 服務 | 到 `started` 的時間 | 驗收 |
+| --- | --- | --- | --- |
+| 1 | DC02（vm:107） | 42 秒 | `qm status` running；DC01 在 node10，DC 規則仍遵守。找不到該次 migrate 的 task log，**是否 live migration、停頓多久未確認** |
+| 2 | IPAM（ct:103） | 33 秒 | 容器內 `systemctl is-system-running` 為 `running`，沒有 failed unit；網頁未測 |
+| 3 | RustDesk（ct:116） | 33 秒 | TCP 21115～21119、UDP 21116 都在 listen |
+| 4 | Wazuh（ct:112） | 33 秒；dashboard 約 2 分鐘可用 | 四個服務 active；Active agent 開機 15 秒時 4 個、30 秒時回到 19 個（和搬前一樣，含 manager 本身）；dashboard 先回 503（indexer 還在啟動），之後 200 |
+| 5 | WireGuard（ct:109） | 33 秒 | `wg0` 在 51820 listen，3 個 peer 都在；1 個 peer 23 秒前已重新握手，另 2 個沒有握手紀錄（搬前沒記錄握手狀態，**不確定原本是否在線**） |
+| 6 | ProxCenter（ct:110） | 27 秒 | 容器內 running；port 3000 回 308（轉址）；容器內 `curl -k https://localhost:8443/` TLS 握手失敗（exit 35），**搬前沒有測過，不確定是否原本就如此**（推測和憑證／名稱有關），以平常網址開網頁確認 |
+
+**最後驗收**（15:36）：15 個 HA 資源都 `started`，三個 lrm 都 `active`，沒有 `error`／`fence`；DNS、DC 兩條規則都遵守；三套監控各在一台（Graylog node10、Wazuh node11、LibreNMS node12）；Ceph `HEALTH_OK`。分布回到 **4／6／5**，和重開前一樣。
+
+**這次學到的**：
+
+- 重開節點前先記下 `ha-manager status`（和要驗收的服務狀態，例如 WireGuard 每個 peer 的 `latest handshake`），重開後才有東西可以比對。
+- 搬回前先列出「搬前狀態」，搬完的驗收才看得出是不是搬移造成的。
+
 ## 14. 常見問題
 
 | 現象 | 怎麼辦 |
@@ -807,6 +864,8 @@ mig 102 node12     # LibreNMS：node10 → node12
 | 搬 HA 資源用 `pct migrate` 沒反應或被拒 | HA 資源要用 `ha-manager migrate` |
 | VM 在客體內關機後又自己開起來 | HA 資源要用 `ha-manager set … --state stopped` |
 | 維護後服務沒回到原節點 | 正常；對照第 13-1 節的分布表，手動 `ha-manager migrate` |
+| 重開一台節點後，它上面的服務都在別台、`lrm` 顯示 `idle, watchdog standby` | `shutdown_policy=migrate` 關機前把服務搬走，開機後不會自動搬回；`idle` 只是這台沒有 HA 服務。照第 13-3 節一次搬一個回去 |
+| Wazuh 搬完 dashboard 回 503 | indexer 還在啟動；12/08 實測約 2 分鐘後回 200，agent 約 30 秒回到原數量（第 13-3 節） |
 | 在錯的節點對 CT 下 `pct` 指令，收到【PVE 任務告警】`Configuration file 'nodes/<節點>/lxc/<ID>.conf' does not exist` | 服務已被 HA 搬到別台；11/01 15:40 在 node11 對 CT113 做 `vzdelsnapshot` 就是這樣（CT113 在 node10），到正確的節點重做即可。先用 `ha-manager status` 或 `pvesh get /cluster/resources --type vm` 找出它在哪台 |
 | 整叢集關機再開機後，服務換了一堆節點 | `ha-rebalance-on-start=1` 依開機當下的負載重新挑節點；照第 13-1 節再分散 |
 | Rolling Update 中途中斷 | 可能是 ProxCenter 自己被搬走；先更新沒有 ProxCenter 的節點 |
@@ -831,6 +890,7 @@ mig 102 node12     # LibreNMS：node10 → node12
 | HA 資源集中在 node10，是否再分散 | ✅ 2026-10-19 由 8／1／4 分散為 4／5／4（第 13 節） |
 | 11/01 整叢集重開後分布跑掉（兩套監控與 WireGuard 同在 node10） | ✅ 2026-11-01 16:18～16:22 搬 4 個服務，回到三套監控各在一台；VPN 從 4G 連得上、LibreNMS 與 IPAM 正常（第 13-1 節） |
 | 11/23 手動更新後位置跑掉（Graylog 與 LibreNMS 同在 node10） | ✅ 整理回 5／4／5、三套監控各在一台（第 13-2 節）；搬完的功能檢查（Grafana、LibreNMS）結果未收到 |
+| 12/08 node11 重開後服務全在 node10／node12（9／0／6） | ✅ 約 15:25～15:36 逐一搬回 6 個，回到 4／6／5（第 13-3 節）；⏳ ProxCenter 網頁、WireGuard 另 2 個 peer、DC02 是否重開機，待使用者確認 |
 | 為三套監控建立 Keep Separate 規則是否可行 | ⏳ 不建議（三個服務放三台，一台維護或故障時規則無法滿足）；HA 遇到無法滿足的規則的實際行為**沒有在這個叢集驗證** |
 
 **單節點故障的預期行為**（依 Ceph 預設值推估，未實測）：節點剛失聯的十幾到數十秒，主副本在該節點上的資料讀寫會短暫卡住；確認 OSD 下線後恢復讀寫，但剩下兩台承擔全部負載，而且在節點回來前沒有再壞一顆硬碟的餘裕。
