@@ -4,21 +4,21 @@ title: "降低 Ceph SSD 寫入：關掉展示 VM、LibreNMS 啟用 rrdcached，�
 date: 2026-12-11
 categories: [PVE, Ceph, SSD, LibreNMS]
 permalink: /docs/pve/librenms-rrdcached-ssd-wear/
-last_modified_at: 2026-12-11
+last_modified_at: 2026-12-20
 ---
 
 {% raw %}
 
 # 降低 Ceph SSD 寫入：關掉展示 VM、LibreNMS 啟用 rrdcached，並建立 SMART 新基準
 
-> **一句話**：三顆 M.2 NVMe 當 Ceph OSD，其中一顆（Lexar）已用掉 22% 壽命；先量出各 VM／CT 每天寫多少，關掉五台展示用 VM、替 LibreNMS 啟用 `rrdcached`，LibreNMS 的每日寫入從約 15～16 GB 降到 **4.8 GB**，並在 2026-12-11 讀下三顆 SMART 當**新基準**，2～4 週後再比較。
+> **一句話**：三顆 M.2 NVMe 當 Ceph OSD，其中一顆（Lexar）已用掉 22% 壽命；先量出各 VM／CT 每天寫多少，關掉五台展示用 VM、替 LibreNMS 啟用 `rrdcached`，LibreNMS 的每日寫入從約 15～16 GB 降到約 **5.3 GB**，並在 2026-12-11 讀下三顆 SMART 當**新基準**，2～4 週後再比較。
 
 | 項目 | 內容 |
 | --- | --- |
 | 適合誰看 | 用 Ceph＋消費級 NVMe 當 OSD、想知道寫入從哪來並降低磨損的人 |
 | 環境 | PVE 9.2 三節點；Ceph 三份副本（size=3）；每節點一顆 2TB NVMe（BIWIN、Lexar、KINGSTON 各一）；LibreNMS 跑在 CT102 |
-| 日期 | 2026-12-09～2026-12-11 |
-| 結論 | ✅ 五台展示 VM 已關機（保留每晚備份）✅ LibreNMS 啟用 `rrdcached`，CT102 每日寫入 15～16 GB → 4.8 GB（12/10 單日，樣本只有一天）✅ 三顆 OSD SMART 新基準已記錄 ⏳ 12/13 刪除快照 ⏳ 2～4 週後再讀 SMART，算實際每日寫入 |
+| 日期 | 2026-12-09～2026-12-20 |
+| 結論 | ✅ 五台展示 VM 已關機（保留每晚備份）✅ LibreNMS 啟用 `rrdcached`，CT102 每日寫入 15～16 GB → 約 5.3 GB（12/10～12/13 四個完整日平均，降約 66%）✅ 三顆 OSD SMART 新基準已記錄 ✅ 快照 `pre-rrdcached-20261209` 已刪除（12/14）✅ CT102 的 MariaDB 更新完成（12/14） ⏳ 2～4 週後再讀 SMART，算實際每日寫入 |
 
 ## 1. 先認識幾個名詞
 
@@ -205,16 +205,19 @@ runuser -u librenms -- /opt/librenms/lnms config:get rrdcached
 
 ## 6. 結果：CT102 每日寫入
 
-12/09 是換設定當天（混有改前數據），**12/10 才是第一個完整日**；12/11 只過了約 9 小時，不拿來比。
-
 | 日期 | 每日寫入 |
 | --- | --- |
-| 11/28～12/08 | 13.2～17.4 GB（多數 15～16） |
-| 12/09 | 13.8 |
+| 12/01～12/08 | 15.1～16.7 GB（平均約 15.6） |
+| 12/09 | 13.8（換設定當天，混有改前數據） |
 | **12/10** | **4.8** |
-| 12/11（只過約 9 小時） | 2.1 |
+| **12/11** | **6.0** |
+| **12/12** | **5.5** |
+| **12/13** | **4.7** |
+| 12/14（只過了一部分） | 3.1（不計） |
 
-降幅約 **70%**，比官方的「Ops/sec 降 30～40%」好很多；兩者是不同指標（位元組數 vs 操作數）。**只有一個完整日，要再看 12/12、12/13 是否穩定在 5 GB 上下**。
+12/09 是換設定當天（混有改前數據），12/10～12/13 是四個完整日，**平均約 5.3 GB／天**。
+
+降幅約 **66%**（15.6 → 5.3 GB），比官方的「Ops/sec 降 30～40%」好很多；兩者是不同指標（位元組數 vs 操作數）。12/11 稍高（6.0 GB），沒有查原因，單日波動在合理範圍。
 
 **對 SSD 的意義（估算）**：CT102 在 guest 端少寫約 11 GB／天，乘上寫入放大約 2.5，每顆 OSD 約少寫 27 GB／天，約佔原本 170 GB／天的 16%。實際效果以 SMART 差值為準。
 
@@ -292,9 +295,10 @@ Lexar 的耐寫額度約只有另兩顆的 1/4，是叢集的**壽命瓶頸**。
 
 ## 待辦
 
-- [ ] 12/13：確認 12/12 的 CT102 每日寫入仍在 5 GB 上下後，刪除快照：`pct delsnapshot 102 pre-rrdcached-20261209`
+- [x] 刪除快照：`pct delsnapshot 102 pre-rrdcached-20261209`（12/14，四個完整日數據穩定後；`pct listsnapshot 102` 只剩 `current`）
+- [x] CT102 套件更新（12/14）：MariaDB 11.8.6 → 11.8.9，輪詢恢復，見[批次更新文章](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/lxc-batch-apt-update-script/)
 - [ ] 12/25～01/08：再讀三顆 SMART，算實際每日寫入並更新本文
-- [ ] 規劃 osd.1（Lexar）備品；`Percentage Used` 到 40% 時備好、60% 時排定更換（我的建議值）
+- [ ] 規劃 osd.1（Lexar）備品；`Percentage Used` 到 40% 時備好、60% 時排定更換（建議值，非廠商規定）
 - [ ] 評估 LibreNMS 裡五台已關機 VM 的裝置：停止輪詢與告警（選單位置未確認）
 - [ ] 先前文章中「node10、node11 是 `nvme0n1`、node12 是 `nvme1n1`」已過時，以 `ceph osd metadata` 為準
 
