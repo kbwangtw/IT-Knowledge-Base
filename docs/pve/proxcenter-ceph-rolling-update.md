@@ -3,7 +3,7 @@ layout: default
 title: "ProxCenter 逐台更新 PVE：三個卡關點怎麼排除？"
 date: 2026-08-26
 categories: [PVE, ProxCenter, Ceph]
-last_modified_at: 2026-11-23
+last_modified_at: 2026-12-20
 ---
 
 # ProxCenter 逐台更新 PVE：三個卡關點怎麼排除？
@@ -14,8 +14,8 @@ last_modified_at: 2026-11-23
 | --- | --- |
 | 適合誰看 | 第一次用 ProxCenter 做 PVE 滾動更新的人 |
 | 環境 | 三台 PVE（node10～12）＋ Ceph；ProxCenter 是 ct:110 |
-| 實測 | 2026-08-26（排除三個卡關點，node12 進入更新階段）；2026-10-12（ProxCenter 完成 node11、node12，node10 手動）；2026-10-24（**三台都由 ProxCenter 完成**，分兩輪）；2026-10-29（再次三台，ProxCenter 在 node10，kernel -25 → -26）；2026-11-17（**人不在現場、沒有 BMC**，node10 → node12 → node11，kernel -28 → -29，第 14 節）；2026-11-19（白天、分兩輪，kernel -29 → -30，**更新後旗標沒清**，第 15 節）；2026-11-23（**手動**：先搬走 Guest、`apt upgrade`、重開，node11 → node12 → node10，pve-manager 9.2.32，核心不變，第 16 節） |
-| 結論 | ✅ 三個卡關點已排除；✅ 10/24 三台都由 ProxCenter 更新並重開（kernel 7.0.14-23 → -25），HA 服務沒有中斷、Ceph 回到 HEALTH_OK（第 12 節）；✅ 10/29 再做一次三台更新，已是最新的節點會被自動略過，不需要「陪跑」（第 13 節）；✅ 11/17 人不在現場，一次一台更新三台到 kernel `7.0.14-29`、pve-manager 9.2.28：13 個 HA 服務 `started`、Ceph `HEALTH_OK`、`noout` 已清除；**不在 HA 的執行中 VM（nextcloud）要先線上搬走**（第 14 節）；✅ 11/19 三台更新到 kernel `7.0.14-30`、pve-manager 9.2.31，但**更新結束後 `noout`、`norebalance`、`norecover` 都還在、25 個 PG degraded**，手動解除後回到 `HEALTH_OK`、97 個 PG `active+clean`（第 15 節）；✅ 11/23 手動更新三台（pve-manager 9.2.32、核心 `-30` 不變），三台 `HEALTH_OK`、沒有旗標、14 個 HA 服務 `started`；之後把 Guest 位置整理回「三套監控各在一台」（HA 資源 5／4／5），並清掉 CT 102、112 的舊快照（邏輯空間釋放約 52 GiB）（第 16 節）；⚠️ **VM 104 的備份連續五晚（11/18～11/22）失敗、白天手動卻成功，根本原因未確認**（第 15-2 補充二）；⏳ 把 ProxCenter 移到叢集外、縮小 sudo 權限、查清楚旗標沒被清除的原因 |
+| 實測 | 2026-08-26（排除三個卡關點，node12 進入更新階段）；2026-10-12（ProxCenter 完成 node11、node12，node10 手動）；2026-10-24（**三台都由 ProxCenter 完成**，分兩輪）；2026-10-29（再次三台，ProxCenter 在 node10，kernel -25 → -26）；2026-11-17（**人不在現場、沒有 BMC**，node10 → node12 → node11，kernel -28 → -29，第 14 節）；2026-11-19（白天、分兩輪，kernel -29 → -30，**更新後旗標沒清**，第 15 節）；2026-11-23（**手動**：先搬走 Guest、`apt upgrade`、重開，node11 → node12 → node10，pve-manager 9.2.32，核心不變，第 16 節）；2026-12-20（手動 node11 後 node12、node10，PBS31 同日更新重開，kernel -35、pve-manager 9.3.1，第 17 節） |
+| 結論 | ✅ 三個卡關點已排除；✅ 10/24 三台都由 ProxCenter 更新並重開（kernel 7.0.14-23 → -25），HA 服務沒有中斷、Ceph 回到 HEALTH_OK（第 12 節）；✅ 10/29 再做一次三台更新，已是最新的節點會被自動略過，不需要「陪跑」（第 13 節）；✅ 11/17 人不在現場，一次一台更新三台到 kernel `7.0.14-29`、pve-manager 9.2.28：13 個 HA 服務 `started`、Ceph `HEALTH_OK`、`noout` 已清除；**不在 HA 的執行中 VM（nextcloud）要先線上搬走**（第 14 節）；✅ 11/19 三台更新到 kernel `7.0.14-30`、pve-manager 9.2.31，但**更新結束後 `noout`、`norebalance`、`norecover` 都還在、25 個 PG degraded**，手動解除後回到 `HEALTH_OK`、97 個 PG `active+clean`（第 15 節）；✅ 11/23 手動更新三台（pve-manager 9.2.32、核心 `-30` 不變），三台 `HEALTH_OK`、沒有旗標、14 個 HA 服務 `started`；之後把 Guest 位置整理回「三套監控各在一台」（HA 資源 5／4／5），並清掉 CT 102、112 的舊快照（邏輯空間釋放約 52 GiB）（第 16 節）；⚠️ **VM 104 的備份連續五晚（11/18～11/22）失敗、白天手動卻成功，根本原因未確認**（第 15-2 補充二）；⏳ 把 ProxCenter 移到叢集外、縮小 sudo 權限、查清楚旗標沒被清除的原因；✅ 12/20 預檢先發現三台已是最新，用 apt 紀錄還原更新順序；PBS31 重開後 CIFS 掛回正常（第 17 節） |
 
 > 文中 IP 都是文件示範位址（管理網 192.0.2.0/24、內部網段 198.51.100.0/24）；IP、帳號、VMID 是案例值。
 
@@ -640,7 +640,7 @@ for n in node10 node11 node12; do echo -n "$n 核心："; ssh root@$n 'uname -r'
 | HA | `quorum OK`、master 在 node12；三台 `lrm` 都是 `active`（沒有 `maintenance`）；13 個服務都 `started` |
 | `qm status 115` | 在 node12 執行，回報 `Configuration file 'nodes/node12/qemu-server/115.conf' does not exist` |
 
-- **96 個 PG**：`grep pgs` 只印含 `pgs` 的那一行，第二行（例如 `1 active+clean+scrubbing+deep`）被切掉，OSD 剛回來時常見（見第 18 節）；**這次沒有用 `ceph pg stat` 確認第 97 個的狀態**，所以是「未確認」。
+- **96 個 PG**：`grep pgs` 只印含 `pgs` 的那一行，第二行（例如 `1 active+clean+scrubbing+deep`）被切掉，OSD 剛回來時常見（見第 19 節）；**這次沒有用 `ceph pg stat` 確認第 97 個的狀態**，所以是「未確認」。
 - **`qm status 115` 的錯誤**：`qm` 只查**本機**的 VM，VM 115 在 node10，在 node12 查不到，**不代表 nextcloud 有問題**；要看位置用 `pvesh get /cluster/resources --type vm`。這次**沒有用正確的方式確認 VM 115 是 `running`**。
 
 最後的位置：
@@ -1124,7 +1124,94 @@ pct delsnapshot 102 before-switch
 | 搬完後 Grafana `"database": "ok"`、LibreNMS 有新資料的功能檢查 | 結果沒有收到 |
 | 11/23 晚上三台備份（16 個 Guest；VM 104 running、新 QEMU 與備份客戶端） | 尚未看到 |
 
-## 17. 下次可以直接照做的檢查順序
+## 17. 2026-12-20：手動 node11，再由 ProxCenter 風格更新 node12、node10；PBS31 同日更新並重開
+
+**做什麼**：計畫是「先手動更新 node11，再用 ProxCenter 更新 node10、node12」。計畫與預檢指令由助理協助排定、使用者在現場操作；但預檢時**更新與重開都已完成**，所以這一節的「過程」只能靠 `/var/log/apt/history.log` 與開機時間還原，不是逐步紀錄。
+
+### 17-1 預檢時看到的狀態（14:27，唯讀）
+
+預檢指令是 `apt update` 後 `apt list --upgradable`、`ceph -s`、`ceph osd dump | grep '^flags'`、`ha-manager status`、`pvesh get /cluster/resources --type vm`；PBS31 另外查版本與 datastore 掛載。
+
+| 項目 | 看到的 |
+| --- | --- |
+| 三台版本 | 核心 `7.0.14-35-pve`、`pve-manager 9.3.1`（11/23 是 `-30`、9.2.32）；可更新數都是 0 |
+| `apt update` | 畫面有 `All packages are up to date.`（用 `-qq 2>/dev/null` 時錯誤訊息被藏起來，所以另外用不隱藏錯誤的 `apt update` 確認來源沒問題） |
+| Ceph | `HEALTH_OK`、3 OSD up、97 PG、旗標只有預設值（沒有 `noout`、`norebalance`、`norecover`） |
+| HA | quorum OK、master node12、三台 `lrm` active；ct:100～116 都 `started`；vm:106、107、111 `stopped`（展示 VM，預期） |
+| 備份 | 沒有備份在跑；昨晚（12/19）備份沒有失敗（使用者回報） |
+| PBS31 | `proxmox-backup-server 4.2.15-1`、`All packages are up to date.`；`/mnt/tokyo16` 掛載正常 |
+
+**預檢當下三台都已經是最新**：`ceph -s` 顯示 mon 與 osd 都是「119 分鐘前」起算，代表節點約中午之前就重開過；預檢當下無法判斷是誰做的，所以用 apt 紀錄確認。
+
+### 17-2 用 apt 紀錄還原今天的更新
+
+```bash
+for n in node10 node11 node12; do echo "== $n"; ssh root@$n 'uptime -s; grep -E "^(Start-Date|Commandline)" /var/log/apt/history.log | tail -4'; done
+```
+
+| 片段 | 意思 |
+| --- | --- |
+| `uptime -s` | 該節點最近一次開機時間 |
+| `Start-Date`／`Commandline` | 最近 apt 操作的時間與指令 |
+
+| 順序 | 節點 | `dist-upgrade` 開始 | 開機時間 | 做法的線索 |
+| --- | --- | --- | --- | --- |
+| 1 | node11 | 12:15:54 | 12:18:19 | 指令是單純的 `apt-get dist-upgrade`（沒有額外參數）→ 手動 |
+| 2 | node12 | 12:21:55 | 12:24:16 | 指令帶 `-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold`，與 ProxCenter 更新指令相同（**推測**是 ProxCenter，沒有看到它的紀錄） |
+| 3 | node10 | 12:26:22 | 12:27:48 | 同上 |
+
+12/15 約 10:00（node11 09:59:32、node12 10:05:27、node10 10:13:09）三台也各有一輪 ProxCenter 風格的 `dist-upgrade`；12/15 有沒有重開不知道。
+
+### 17-3 PBS31 的更新與重開
+
+PBS31 的紀錄：`apt full-upgrade` 開始於 **14:13:55**（手動）；更新後 `proxmox-backup-server 4.2.15-1`，執行中版本也是 4.2.15（服務已重啟成新版）。更新後一度**沒有重開**（`uptime -s` 還是 11/30），使用者之後重開，開機 **14:32:52**，核心 `7.0.14-33-pve`（PBS 與 PVE 節點的核心版本各自獨立）。
+
+重開後驗證（PBS31）：
+
+```bash
+uptime -s; uname -r
+systemctl --failed --no-pager | head -5
+systemctl is-active proxmox-backup proxmox-backup-proxy
+findmnt --mountpoint /mnt/tokyo16 | tail -1
+df -h /mnt/tokyo16 | tail -1
+ss -tn state established '( dport = :445 )'
+```
+
+| 檢查 | 結果 |
+| --- | --- |
+| 失敗服務 | `0 loaded units listed` |
+| `proxmox-backup`、`proxmox-backup-proxy` | 都是 `active` |
+| datastore 掛載 | CIFS 自動掛回，來源是資料網位址 |
+| 容量 | 2.7T、已用 791G、可用 1.9T（30%）；12/10 PBS 網頁顯示 1.04 TB（36.1%），差異原因**沒有查** |
+| SMB 連線 | PBS31 → NAS 的 445 埠已建立（資料網） |
+
+### 17-4 更新後狀態
+
+| 項目 | 結果 |
+| --- | --- |
+| 核心／版本 | 三台 `7.0.14-35-pve`、pve-manager 9.3.1 |
+| Ceph | `HEALTH_OK`、97 PG；**沒有遺留維護旗標**（11/19 那次 ProxCenter 沒清的情況這次沒再出現，原因**未確認**） |
+| HA | 所有服務 `started`，展示 VM 依設計 `stopped` |
+| ProxCenter（ct:110） | 在 node11（已更新的那台，不需要搬） |
+| 位置 | node10：AdGuard、Graylog、Grafana；node11：wireguard、ProxCenter、Wazuh、rustdesk；node12：Pihole、LibreNMS、IPAM、ai、nextcloud；兩台 DNS 在不同節點 |
+
+### 17-5 沒有記錄到的
+
+| 項目 | 狀態 |
+| --- | --- |
+| ProxCenter 精靈的實際設定、node12 與 node10 是同一輪還是兩輪 | 沒有記錄（兩台開機只差約 3 分半） |
+| 12/15、12/20 各更新了哪些套件、版本 | 沒有提供 |
+| 異常（VPN、Lab Ops、告警） | 沒有回報 |
+| 當晚（12/20）21:00～22:00 備份與 22:45 PBS verify | 尚未看到 |
+
+### 17-6 這次學到的
+
+- **先查 `uptime -s` 與 `/var/log/apt/history.log`，再決定要不要動手**：預檢發現三台已經是最新、剛重開過，省下一輪不必要的維護模式與 Guest 搬移（Ceph 寫入也不會多）。
+- **`apt update -qq 2>/dev/null` 會藏起錯誤**：判斷「沒有更新」前，用不隱藏錯誤的 `apt update` 確認來源沒問題；`All packages are up to date.` 只有 `apt update` 成功才會印。
+- **PBS 服務更新會自動重啟，核心更新才需要重開**：先比對 `uname -r` 與 `/boot`、`dpkg.log` 的核心升級。
+- **PBS 重開後第一件事看 CIFS 掛載來源與容量**，確認不是寫進空的本機目錄。
+
+## 18. 下次可以直接照做的檢查順序
 
 1. 確認 quorum、Ceph、HA 與工作負載容量
 2. 看套件來源的實際設定，區分出備份檔
@@ -1149,8 +1236,9 @@ pct delsnapshot 102 before-switch
 21. 核心沒變時，節點不一定要重開：`pve-qemu-kvm` 只要讓 VM 重啟或線上遷移就會用新版（第 16-1 節）
 22. 手動搬走 Guest 的更新，結束後要對照放置原則整理位置；用維護模式（`ha-manager crm-command node-maintenance enable／disable`）通常會自動搬回，但不保證（第 16-2 節）
 23. 整理位置時順便用 `grep -HE '^(onboot|startup):' /etc/pve/nodes/*/qemu-server/*.conf /etc/pve/nodes/*/lxc/*.conf` 看有沒有重複行（代表留著快照），再用 `pct listsnapshot`、`rbd du` 清掉用不到的舊快照（第 16-3 節）
+24. 動手前先看 `uptime -s` 與 `/var/log/apt/history.log`、`apt list --upgradable`：已經是最新、剛重開過就不必再做維護模式（第 17 節）；判斷「沒有更新」時用不隱藏錯誤的 `apt update` 確認來源沒問題
 
-## 18. 常見問題
+## 19. 常見問題
 
 | 現象 | 原因與處理 |
 | --- | --- |
@@ -1181,7 +1269,7 @@ pct delsnapshot 102 before-switch
 | `grep onboot` 的輸出裡，同一個 CT 出現兩次 | 第二行是快照段落裡的舊設定，代表這個 CT 還留著快照；用 `pct listsnapshot <CT>` 確認（第 16-3 節） |
 | PBS verify 報 `manifest load error … index.json.blob - No such file or directory` | 那個 snapshot 是上一次失敗的備份留下的空目錄（`ls -la` 是 `total 0`）。在 PBS 網頁該 snapshot 那一列右鍵 **Remove**；不要按群組的垃圾桶（第 15-2 補充） |
 
-## 19. 待辦
+## 20. 待辦
 
 - [x] 三台都由 ProxCenter 完成一次更新的完整紀錄（2026-10-24，第 12 節；2026-10-29 再做一次，第 13 節）
 - [x] 2026-11-17 人不在現場、一次一台再更新三台（第 14 節）
@@ -1202,11 +1290,13 @@ pct delsnapshot 102 before-switch
 - [ ] 補記 11/19 兩輪實際時間、精靈實際設定、中場有沒有搬 ct:110、有哪些指令沒執行，與異常（VPN／Lab Ops／告警），使用者尚未提供
 - [ ] 用 `ha-manager config` 確認 VM 115 是否已加入 HA（11/17 時不在 HA）
 - [ ] 補記 11/17 各輪實際時間、精靈實際設定、中場做法（ct:110 為何在 node12）與異常（VPN／Lab Ops／告警），使用者尚未提供
+- [ ] 12/20 當晚（21:00～22:00）三台備份與 22:45 PBS verify 結果（第一次在 kernel -35 與新 `proxmox-backup-client` 下跑）
+- [ ] 補記 12/15、12/20 各更新了哪些套件，以及 ProxCenter 精靈設定與實際輪次
 - [ ] 評估把 ProxCenter 移到叢集外
 - [ ] 評估縮小 proxcenter 帳號的 sudo 權限（目前清單最後有 `NOPASSWD: ALL`，前面的細項清單等於沒有作用）
 - [ ] 回報或追蹤 ProxCenter 把 Ceph 上的 LXC 判斷成 `has local storage` 的問題
 
-## 20. 延伸閱讀
+## 21. 延伸閱讀
 
 - [ProxCenter 企業版更新與擴容：1.4.11 → 1.4.12](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/proxcenter-enterprise-update/)：同日更新 ProxCenter 本身與 CT110 擴容
 - [PVE 更新重開後 HA 服務卡在 error：原因與救回步驟](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/pve-ha-service-error-after-reboot/)

@@ -4,21 +4,21 @@ title: "批次更新 PVE 上的 LXC：dry-run、分批、更新後驗證（含 G
 date: 2026-12-11
 categories: [PVE, LXC, Update, Grafana]
 permalink: /docs/pve/lxc-batch-apt-update-script/
-last_modified_at: 2026-12-11
+last_modified_at: 2026-12-20
 ---
 
 {% raw %}
 
 # 批次更新 PVE 上的 LXC：dry-run、分批、更新後驗證（含 Grafana 13.4 升級）
 
-> **一句話**：三台 PVE 節點上有十多個 Debian／Ubuntu 的 LXC，用一支腳本在每台節點先 **dry-run 列出可更新套件**、再依風險**分批 `--apply`**，每個 CT 更新後自動比對失敗的服務數；這次 8 個 CT 全部成功，其中 Grafana 從 13.2.3 升到 13.4.0 時，發現它啟動會**自動下載外掛並回報使用統計**，已改設定關閉。
+> **一句話**：三台 PVE 節點上有十多個 Debian／Ubuntu 的 LXC，用一支腳本在每台節點先 **dry-run 列出可更新套件**、再依風險**分批 `--apply`**，每個 CT 更新後自動比對失敗的服務數；這次 9 個 CT（含 12/14 的 LibreNMS）全部成功，其中 Grafana 從 13.2.3 升到 13.4.0 時，發現它啟動會**自動下載外掛並回報使用統計**，已改設定關閉。
 
 | 項目 | 內容 |
 | --- | --- |
 | 適合誰看 | 要更新叢集上多個 LXC 的人；要升級 Grafana 小版本、想先評估風險的人 |
 | 環境 | PVE 9.2 三節點（node10／11／12）；CT 為 Debian 13 與 Ubuntu；儲存為 Ceph |
-| 日期 | 2026-12-11 |
-| 結論 | ✅ CT100、101、103、109、110、113、114、116 更新完成，容器與服務正常 ✅ Grafana 13.2.3 → 13.4.0，資料庫遷移成功 ✅ 已關閉 Grafana 的使用統計回報、自動檢查更新、啟動預先安裝外掛 ⏳ CT102（LibreNMS）等快照刪除後更新 🚫 CT105（Graylog）、CT112（Wazuh）有專屬 SOP，不納入 |
+| 日期 | 2026-12-11～2026-12-20 |
+| 結論 | ✅ CT100、101、103、109、110、113、114、116 更新完成，容器與服務正常 ✅ Grafana 13.2.3 → 13.4.0，資料庫遷移成功 ✅ 已關閉 Grafana 的使用統計回報、自動檢查更新、啟動預先安裝外掛 ✅ CT102（LibreNMS）12/14 更新完成（MariaDB 11.8.6 → 11.8.9） 🚫 CT105（Graylog）、CT112（Wazuh）有專屬 SOP，不納入 |
 
 ## 1. 先認識幾個名詞
 
@@ -333,7 +333,34 @@ pct exec 116 -- docker ps --format "{{.Names}}\t{{.Status}}"
 
 CT116 用 `pct reboot 116` 重開後，容器自動回來（`unless-stopped`），RustDesk 客戶端可連。hbbs／hbbr 是容器，用的是映像檔自己的函式庫，所以「需要重開機」不急。
 
-## 8. 常見問題
+## 8. 步驟六：CT102（LibreNMS）MariaDB 11.8.6 → 11.8.9（2026-12-14）
+
+等 rrdcached 的快照刪除、每日寫入穩定後才更新（避免把 MariaDB 更新的寫入混進比對數據）。
+
+| 步驟 | 指令（在 CT102 所在節點） | 結果 |
+| --- | --- | --- |
+| 版本檢查 | `pct exec 102 -- sh -c 'apt-cache policy mariadb-server \| head -3; mariadb --version'` | Installed 11.8.6 → Candidate 11.8.9（同為 11.8 系列修補版）；服務 `active` |
+| 備份 | PBS 網頁 Content 看 `ct/102` 昨晚備份 | 成功 |
+| 更新 | `EXCLUDE="101 105 112 113" /root/ct-apt-update.sh --apply` | 結果碼 0、failed `0→0`、不用重開機 |
+| 驗證 | `systemctl is-active mariadb`、`mariadb --version`、`ps … rrdcached`、`runuser -u librenms -- /opt/librenms/validate.php` | `active`、11.8.9、rrdcached 程序仍在（跑了 3 天多，沒被重啟）；`validate.php` 資料庫與 rrdcached 項目全是 `[OK]`，但有**兩個 `[FAIL]`**：`The poller is not running. No poller ran in the last 300 seconds`、`No active python wrapper pollers found` |
+
+**兩個 FAIL 是暫時的**：MariaDB 重啟後，`validate.php` 剛好跑在輪詢恢復之前。約 5 分鐘後再查：
+
+```bash
+pct exec 102 -- sh -c 'date; mariadb -e "select now(), max(last_polled) from librenms.devices"'
+pct exec 102 -- systemctl list-timers --all --no-pager | grep -i librenms
+pct exec 102 -- runuser -u librenms -- /opt/librenms/validate.php | grep -E 'poller|FAIL|WARN'
+```
+
+| 片段 | 意思 |
+| --- | --- |
+| `select now(), max(last_polled) from librenms.devices` | 現在時間與設備最近一次被輪詢的時間（root 以本機 socket 連資料庫，不用密碼） |
+| `systemctl list-timers … grep -i librenms` | LibreNMS 新版用 `librenms-scheduler.timer` 觸發輪詢 |
+| `validate.php \| grep …` | 只看 poller 相關與有問題的項目 |
+
+**看到的結果**：`last_polled` 比現在早約 3 分鐘；`librenms-scheduler.timer` 每分鐘觸發；cron 也有 `poller-wrapper.py`；`validate.php` 變成 `[OK] Active pollers found`、`[OK] Python poller wrapper is polling`，兩個 FAIL 消失。
+
+## 9. 常見問題
 
 | 現象 | 怎麼辦 |
 | --- | --- |
@@ -343,14 +370,14 @@ CT116 用 `pct reboot 116` 重開後，容器自動回來（`unless-stopped`）�
 | dry-run 沒有被 hold 的套件行 | 代表沒有 hold；有的話腳本會多印一行 |
 | `sed -i` 改設定檔沒生效 | 比對實際內容：`; preinstall_disabled`（分號後有空格）與 `;reporting_enabled`（沒有空格）寫法不同，樣式要完全一致 |
 | Grafana 日誌一堆 `plugin process exited … signal: terminated` | 行首是舊程序的 PID，是重啟關機的雜訊；看新程序有沒有 `All modules healthy` |
+| 更新資料庫後 `validate.php` 出現 `The poller is not running` | 資料庫剛重啟的暫時現象；等 5～10 分鐘，確認 `max(last_polled)` 在最近 5～6 分鐘內再重跑（第 8 節） |
 | 忘記某個 CT 的登入密碼 | 在 CT 所在的 PVE 節點用 `pct enter <ID>` 進去（不用密碼），再 `passwd <帳號>` 重設；先用 `ha-manager status \| grep ct:<ID>` 確認 CT 在哪台。SSH 直連 root 在 Ubuntu 預設可能被拒（`PermitRootLogin prohibit-password`），要用一般使用者或金鑰 |
 | 腳本只在這台節點的 CT 有動作 | 設計如此；CT 被 HA 搬走後，到新節點執行 |
 
 ## 待辦
 
-- [ ] CT102（LibreNMS）：等 `pre-rrdcached-20261209` 快照刪除、確認 rrdcached 數據後更新；MariaDB 會重啟（見 [rrdcached 文章](https://kbwangtw.github.io/IT-Knowledge-Base/docs/pve/librenms-rrdcached-ssd-wear/)）
 - [ ] CT105（Graylog）、CT112（Wazuh）：用各自 SOP 更新，不用本腳本
-- [ ] CT114 的 `/root/grafana.db.pre-13.4.0`、`/root/grafana.ini.bak-20261211`：觀察 3～7 天後刪除
+- [x] CT114 的 `/root/grafana.db.pre-13.4.0`、`/root/grafana.ini.bak-20261211`：12/20 確認 Grafana 13.4.0 運作正常後已刪除（`rm -v` 只列兩個明確檔名）
 - [ ] 查 Grafana 13.3、13.4 的 Breaking changes（本次沒有逐條查）
 - [ ] 確認 IPAM 網頁與 WireGuard 連線在更新後是否正常（腳本看不到）
 
