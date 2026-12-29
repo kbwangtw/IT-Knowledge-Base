@@ -112,6 +112,7 @@ last_modified_at: 2026-11-27
 
 | 文章 | 適合什麼時候看 |
 | --- | --- |
+| [PVE 主控台漏洞（CVE-2026-157312）：怎麼確認自己的叢集修好了沒？](docs/pve/pve-console-spiceterm-cve-check/) | 看到 PVE 主控台漏洞的消息；要確認套件版本、舊程序、誰有主控台權限 |
 | [把 PVE、PBS 與 NAS 的日誌集中到 Graylog（一）：收集、分類與寄信設定](docs/pve/proxmox-graylog-syslog-pipeline-sop/) | 想把各主機日誌集中查詢、設定 Gmail 寄信 |
 | [Graylog 告警與監控（二）：告警清單與監控腳本](docs/pve/graylog-alerts-monitoring/) | 告警有哪些、Graylog 掛了怎麼知道、NAS 複寫與備份監控 |
 | [Graylog 告警與監控（三）：中文告警信與摘要](docs/pve/graylog-alert-templates/) | 告警信改成中文、摘要直接寫出哪台什麼事 |
